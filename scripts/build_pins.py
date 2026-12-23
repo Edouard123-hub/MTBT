@@ -12,6 +12,8 @@ ENDPOINTS = ["https://overpass-api.de/api/interpreter",
 spots = set()
 found = 0
 done_tiles = []
+failed = []            # map boxes the server would not answer for; tried again at the end
+retried = False
 START = time.time()
 BUDGET = 5 * 3600          # stop after 5 hours and let the next run pick up where this one left off
 if os.path.exists("pins.bin") and os.path.exists("pins-info.json"):
@@ -21,6 +23,8 @@ if os.path.exists("pins.bin") and os.path.exists("pins-info.json"):
         spots = set(struct.iter_unpack("<hh", raw[:len(raw) // 4 * 4]))
         found = info.get("trails", 0)
         done_tiles = [tuple(t) for t in info.get("tiles_done", [])]
+        failed = info.get("failed", [])
+        retried = info.get("retried", False)
         print(f"resuming: {len(spots)} spots, {len(done_tiles)} tiles already done", flush=True)
 
 def query(s, w, n, e):
@@ -50,6 +54,7 @@ def tile(s, w, n, e, depth=0):
     if els is None:
         if depth >= 4:
             print(f"GAVE UP on {s},{w},{n},{e}", flush=True)
+            failed.append([s, w, n, e])
             return
         ms, mw = (s + n) / 2, (w + e) / 2
         for box in ((s, w, ms, mw), (s, mw, ms, e), (ms, w, n, mw), (ms, mw, n, e)):
@@ -72,7 +77,8 @@ def save(final=False):
         for la, lo in sorted(spots):
             f.write(struct.pack("<hh", la, lo))
     json.dump({"spots": len(spots), "trails": found, "done": final, "built": time.strftime("%Y-%m-%d"),
-               "minutes": round((time.time() - START) / 60), "tiles_done": done_tiles}, open("pins-info.json", "w"))
+               "minutes": round((time.time() - START) / 60), "tiles_done": done_tiles,
+               "failed": failed, "retried": retried}, open("pins-info.json", "w"))
     cmds = [["git", "add", "pins.bin", "pins-info.json"],
             ["git", "commit", "-q", "-m", "Update world trail pins" + ("" if final else " (partial)")],
             ["git", "pull", "-q", "--rebase", "origin", "main"],
@@ -105,6 +111,21 @@ for i, (la, lo) in enumerate(todo, 1):
     if time.time() - last_save > 300:
         save()
         last_save = time.time()
+if finished and not retried:
+    # second pass over the boxes that failed earlier (including ones from before this list was kept)
+    seed = json.load(open("scripts/retry_boxes.json")) if os.path.exists("scripts/retry_boxes.json") else []
+    todo2, failed = failed + seed, []
+    for j, box in enumerate(todo2):
+        if time.time() - START > BUDGET:
+            failed += todo2[j:]
+            finished = False
+            break
+        tile(*box, depth=3)
+        if time.time() - last_save > 300:
+            save()
+            last_save = time.time()
+    if finished:
+        retried = True
 save(final=finished)
 print(f"{'done' if finished else 'paused'}: {len(spots)} spots from {found} trails")
 open(os.environ.get("GITHUB_OUTPUT", "/dev/null"), "a").write(f"more={'false' if finished else 'true'}\n")
