@@ -27,7 +27,7 @@ def query(s, w, n, e):
          f'way["highway"="path"]["mtb"~"^(yes|designated)$"]{box};'
          f'relation["route"="mtb"]{box};);out ids center qt;')
     body = urllib.parse.urlencode({"data": q}).encode()
-    for attempt in range(6):
+    for attempt in range(3):
         url = ENDPOINTS[attempt % len(ENDPOINTS)]
         try:
             req = urllib.request.Request(url, data=body, headers={"User-Agent": "mtb-trail-app-pin-builder/2.0"})
@@ -38,19 +38,21 @@ def query(s, w, n, e):
             return data.get("elements", [])
         except Exception as ex:
             print(f"  retry {attempt+1} for {box}: {ex}", flush=True)
-            time.sleep(20 + 20 * attempt)
+            time.sleep(15 + 15 * attempt)
     return None
 
 def tile(s, w, n, e, depth=0):
     global found
     els = query(s, w, n, e)
     if els is None:
-        if depth >= 2:
+        if depth >= 4:
             print(f"GAVE UP on {s},{w},{n},{e}", flush=True)
             return
         ms, mw = (s + n) / 2, (w + e) / 2
         for box in ((s, w, ms, mw), (s, mw, ms, e), (ms, w, n, mw), (ms, mw, n, e)):
             tile(*box, depth + 1)
+            if depth == 0:
+                save()
         return
     for el in els:
         c = el.get("center")
@@ -90,14 +92,16 @@ def rank(t):                       # the United States first (Alaska and Hawaii 
 tiles.sort(key=rank)
 todo = [t for t in tiles if t not in done_tiles]
 finished = True
+last_save = time.time()
 for i, (la, lo) in enumerate(todo, 1):
     if time.time() - START > BUDGET:
         finished = False
         break
     tile(la, lo, la + STEP, lo + STEP)
     done_tiles.append((la, lo))
-    if i % 6 == 0:
+    if time.time() - last_save > 300:
         save()
+        last_save = time.time()
 save(final=finished)
 print(f"{'done' if finished else 'paused'}: {len(spots)} spots from {found} trails")
 open(os.environ.get("GITHUB_OUTPUT", "/dev/null"), "a").write(f"more={'false' if finished else 'true'}\n")
