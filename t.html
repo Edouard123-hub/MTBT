@@ -1,0 +1,28 @@
+<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>tech test</title>
+<link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css"><style>html,body{height:100%;margin:0}#m{height:70%}#o{font:13px monospace;padding:8px;white-space:pre-wrap}</style></head>
+<body><div id="m"></div><div id="o">start</div><script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
+<script>
+const o=document.getElementById('o'),log=s=>o.textContent+='\n'+s;
+window.onerror=(m)=>log('ERR '+m);
+const q=new URLSearchParams(location.search);
+try{
+const map=new maplibregl.Map({container:'m',style:'https://tiles.openfreemap.org/styles/liberty',center:[-109.52,38.58],zoom:q.get('z')||12,renderWorldCopies:false});
+map.on('error',e=>log('map error: '+(e.error&&e.error.message)));
+map.on('load',()=>{log('style loaded');
+  if(q.get('3d')){map.addSource('dem',{type:'raster-dem',tiles:['https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png'],encoding:'terrarium',tileSize:256,maxzoom:14});
+  map.setTerrain({source:'dem',exaggeration:1.4});map.easeTo({pitch:65,bearing:30,duration:0});log('terrain on');}
+  map.addSource('t',{type:'geojson',data:{type:'Feature',geometry:{type:'LineString',coordinates:[[-109.54,38.58],[-109.52,38.59],[-109.50,38.575]]}}});
+  map.addLayer({id:'t',type:'line',source:'t',paint:{'line-color':'#ff6a1a','line-width':6}});
+  const ws=512*Math.pow(2,map.getZoom()),P=(lng,lat)=>[(lng+180)/360*ws,(1-Math.log(Math.tan(lat*Math.PI/180)+1/Math.cos(lat*Math.PI/180))/Math.PI)/2*ws];
+  const c=map.getCenter(),cp=P(c.lng,c.lat),s=map.getContainer();let err=0;
+  [[-109.6,38.5],[-109.4,38.7],[-109.52,38.58]].forEach(([x,y])=>{const a=P(x,y),m=map.project([x,y]);err=Math.max(err,Math.abs(a[0]-cp[0]+s.clientWidth/2-m.x),Math.abs(a[1]-cp[1]+s.clientHeight/2-m.y))});
+  log('projection max error px: '+err.toFixed(2));
+});
+map.on('idle',()=>log('idle '+map.getZoom().toFixed(1)));
+}catch(e){log('EXC '+e.message)}
+const T=(n,p)=>p.then(r=>log(n+': '+r)).catch(e=>log(n+' FAIL '+e.message));
+T('osrm',fetch('https://router.project-osrm.org/route/v1/driving/-80.19,25.76;-81.38,28.54?overview=full&geometries=geojson&steps=true').then(r=>r.json()).then(j=>j.code+' '+Math.round(j.routes[0].distance/1609)+'mi steps '+j.routes[0].legs[0].steps.length+' first: '+JSON.stringify(j.routes[0].legs[0].steps[1].maneuver).slice(0,90)+' name '+j.routes[0].legs[0].steps[1].name));
+T('nominatim',fetch('https://nominatim.openstreetmap.org/search?format=json&limit=2&q=Moab').then(r=>r.json()).then(j=>j.length+' '+j[0].display_name));
+T('overpass',fetch('https://overpass-api.de/api/interpreter',{method:'POST',body:'data='+encodeURIComponent('[out:json][timeout:25];way["mtb:scale"](38.55,-109.56,38.61,-109.48);out tags geom 5;'),headers:{'Content-Type':'application/x-www-form-urlencoded'}}).then(r=>r.json()).then(j=>j.elements.length+' ways'));
+T('dem',fetch('https://s3.amazonaws.com/elevation-tiles-prod/terrarium/10/200/393.png').then(r=>r.status+' '+r.headers.get('content-type')));
+</script></body></html>
