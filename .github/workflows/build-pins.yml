@@ -6,7 +6,9 @@ on:
     paths: ['scripts/build_pins.py', '.github/workflows/build-pins.yml']
 permissions:
   contents: write
-concurrency: build-pins
+concurrency:
+  group: build-pins
+  cancel-in-progress: true
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -16,13 +18,8 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - run: python scripts/build_pins.py
-      - name: Save pins.json to the site
+      - name: Build and save the pins
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git pull --rebase origin main
-          git add pins.json
-          git commit -m "Update world trail pins" || exit 0
-          git push origin HEAD:main
-          git push origin HEAD:gh-pages
+          python scripts/build_pins.py
