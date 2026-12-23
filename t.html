@@ -1,0 +1,4 @@
+<!DOCTYPE html><html><head><meta charset="utf-8"><title>route test</title></head><body><pre id="o">start</pre><script>
+const o=document.getElementById('o');
+['car','bike','foot'].forEach(m=>fetch('https://routing.openstreetmap.de/routed-'+m+'/route/v1/driving/-80.19,25.76;-80.13,25.79?overview=full&geometries=geojson&steps=true').then(r=>r.json()).then(j=>o.textContent+='\n'+m+': '+j.code+' '+Math.round(j.routes[0].duration/60)+'min steps '+j.routes[0].legs[0].steps.length).catch(e=>o.textContent+='\n'+m+' FAIL '+e.message));
+</script></body></html>
