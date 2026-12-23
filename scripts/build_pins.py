@@ -3,9 +3,12 @@ Data comes from OpenStreetMap through the public Overpass API. Standard library 
 Format: little-endian int16 pairs, latitude*100 then longitude*100."""
 import json, os, sys, time, struct, subprocess, urllib.parse, urllib.request
 
+# the main server first and most often; the other public copies were returning broken answers
 ENDPOINTS = ["https://overpass-api.de/api/interpreter",
-             "https://overpass.kumi.systems/api/interpreter",
-             "https://overpass.private.coffee/api/interpreter"]
+             "https://overpass-api.de/api/interpreter",
+             "https://maps.mail.ru/osm/tools/overpass/api/interpreter",
+             "https://overpass-api.de/api/interpreter",
+             "https://overpass-api.de/api/interpreter"]
 spots = set()
 found = 0
 done_tiles = []
@@ -27,7 +30,7 @@ def query(s, w, n, e):
          f'way["highway"="path"]["mtb"~"^(yes|designated)$"]{box};'
          f'relation["route"="mtb"]{box};);out ids center qt;')
     body = urllib.parse.urlencode({"data": q}).encode()
-    for attempt in range(3):
+    for attempt in range(5):
         url = ENDPOINTS[attempt % len(ENDPOINTS)]
         try:
             req = urllib.request.Request(url, data=body, headers={"User-Agent": "mtb-trail-app-pin-builder/2.0"})
@@ -38,7 +41,7 @@ def query(s, w, n, e):
             return data.get("elements", [])
         except Exception as ex:
             print(f"  retry {attempt+1} for {box}: {ex}", flush=True)
-            time.sleep(15 + 15 * attempt)
+            time.sleep(20 + 25 * attempt)
     return None
 
 def tile(s, w, n, e, depth=0):
