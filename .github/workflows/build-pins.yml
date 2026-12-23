@@ -6,20 +6,27 @@ on:
     paths: ['scripts/build_pins.py', '.github/workflows/build-pins.yml']
 permissions:
   contents: write
+  actions: write
 concurrency:
   group: build-pins
   cancel-in-progress: true
 jobs:
   build:
     runs-on: ubuntu-latest
-    timeout-minutes: 300
+    timeout-minutes: 345
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
       - name: Build and save the pins
+        id: build
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           python scripts/build_pins.py
+      - name: Keep going in a new run if the world is not finished
+        if: steps.build.outputs.more == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run build-pins.yml --ref main
