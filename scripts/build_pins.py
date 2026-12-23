@@ -81,9 +81,10 @@ def save(final=False):
 
 STEP = 15
 tiles = [(la, lo) for la in range(-60, 75, STEP) for lo in range(-180, 180, STEP)]
-def rank(t):                       # North America first, then Europe, then everywhere else
+def rank(t):                       # the United States first (Alaska and Hawaii included), then Europe, then everywhere else
     la, lo = t
     if 15 <= la < 60 and -135 <= lo < -60: return 0
+    if (45 <= la < 75 and -180 <= lo < -135) or (15 <= la < 30 and -165 <= lo < -150): return 0.5
     if 30 <= la < 75 and -15 <= lo < 45: return 1
     return 2
 tiles.sort(key=rank)
